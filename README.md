@@ -80,7 +80,7 @@ Requires Claude Code 2.1.287 or later.
 - The live speed is an estimate from the characters streamed (about four per token, one per CJK character); thinking the interface does not show is not counted until the response ends. The figure after a response ends uses the token count the API reports. Subagents' responses are left out.
 - The forecast uses the average rate since the window began, and appears once 5% of the window has gone by.
 - A fresh session shows the last saved rate-limit reading until its first response arrives, grey and marked `last reading`, with no pace tick or forecast; context shows `–` until then.
-- The mod cannot tell Claude accounts apart. Sessions that share one config folder (`~/.claude`) share their totals and the saved rate-limit reading, whichever account each is signed in to. To keep accounts apart, give each its own `CLAUDE_CONFIG_DIR`.
+- The mod cannot tell Claude accounts apart: Claude Code tells a mod which account is signed in only when an organization's managed settings enable that mod. Sessions that share one config folder (`~/.claude`) share their totals and the saved rate-limit reading, whichever account each is signed in to. So with several accounts in the desktop app on one config folder, today's and this month's spend add up every account's. Session spend and the live 5h and 7d rings are the session's own account. To keep the totals apart, give each account its own `CLAUDE_CONFIG_DIR`; to see one session alone, `/rings scope session`.
 - With auto-compact off, or before the first reading of the auto-compact window, ctx measures against the model's window.
 
 ## License
