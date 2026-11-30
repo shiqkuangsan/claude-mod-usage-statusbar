@@ -4,6 +4,11 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 
 Every release is also on the [GitHub releases page](https://github.com/shiqkuangsan/claude-mod-usage-statusbar/releases). Update an installed copy with `claude plugin update usage-rings@claude-mod-usage-statusbar`, then `/reload-plugins` or a new session.
 
+## 0.9.0 (2026-11-30)
+
+- **`/rings` lists its subcommands as you type** (terminal only: the desktop app's prompt box does not offer a mod's suggestions): as `/rings` is typed (from `/rin`), and again as a subcommand's first letters are typed after it, the typeahead shows each subcommand with what it does; once one is chosen, it lists the values it takes (`tiles`/`minimal`, the parts, the themes, the color slots), in the band's language.
+- `/rings help` now lists every command by group (basics, layout and look, what the band shows, new sessions), each with what it takes and what it does in two columns, then the parts, themes and color slots. Any word `/rings` does not know answers the same list, and the hint after the command name starts with `help`.
+
 ## 0.8.0 (2026-11-25)
 
 - **Rings answer the pointer** in the desktop app: point at a ring's colored arc and the arc lifts, thickens and glows in its color, then settles back when the pointer leaves. Only the arc reacts: the grey track, the pace tick and a grey ring (a saved reading) stay as they are. The area that picks up the pointer is wider than the arc and covers at least 8% of the ring, so a short arc is easy to hit.

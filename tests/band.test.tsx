@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
+import type { PromptAutocompleteInput, PromptAutocompleteResult } from 'claude-code'
 
 const NOW = Date.parse('2026-10-26T10:00:00Z')
 const inMinutes = (m: number) => new Date(NOW + m * 60000).toISOString()
@@ -472,4 +473,68 @@ test('a short arc still gives the pointer a band of at least 8% of the way round
   expect(fiveHour).toContain(`class="hit" cx="18" cy="18" r="17.25" fill="none" stroke="transparent" stroke-width="13.5" stroke-dasharray="${((reach * 8) / 100).toFixed(2)} `)
   expect(fiveHour).toContain(`class="arc" cx="18" cy="18" r="14" fill="none" stroke="#22c55e" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${((c * 2) / 100).toFixed(2)} `)
   await band.unmount()
+})
+
+test('/rings help lists every command by group, in two columns', async ($, on) => {
+  await start($, on)
+  const help = (await $.command.run(rings('help'))).text ?? ''
+  const lines = help.split('\n')
+  expect(lines[0]).toBe('Commands')
+  expect(lines).toContain(`  ${'/rings'.padEnd(41)}Hide or show the band in this session`)
+  expect(lines).toContain('Layout and look')
+  // Each description starts in the same column, past the longest usage.
+  const mode = lines.find(l => l.startsWith('  /rings mode '))
+  const reset = lines.find(l => l.startsWith('  /rings reset '))
+  expect(mode).toBe(`  ${'/rings mode tiles|minimal'.padEnd(41)}Switch the layout`)
+  expect(reset?.indexOf('Back')).toBe(mode?.indexOf('Switch'))
+  expect(lines).toContain(`${'Themes'.padEnd(14)}default ocean grape mono`)
+  // An unknown word answers the same list.
+  expect((await $.command.run(rings('nope'))).text).toBe(help)
+
+  await $.command.run(rings('lang zh'))
+  const zh = (await $.command.run(rings('help'))).text ?? ''
+  expect(zh).toContain('布局与外观')
+  // A wide character takes two columns: `<组件>` pads as six.
+  expect(zh).toContain(`  /rings show <组件>${' '.repeat(41 - 18)}显示组件`)
+  expect(zh).toContain(`颜色槽${' '.repeat(9 - 6)}ok warn danger pace track accent`)
+})
+
+test('typing /rings offers its subcommands, then the values each takes', async ($, on) => {
+  on('prompt.autocomplete', () => ({ suggestions: [{ text: '/engine-row' }] }))
+  await start($, on)
+  const at = async (text: string) => {
+    const start = text.search(/\S*$/)
+    // The test kit raises the event, though the typed `$` leaves it out: no plugin calls it.
+    const prompt = $.prompt as unknown as { autocomplete: (e: PromptAutocompleteInput) => Promise<PromptAutocompleteResult> }
+    return (await prompt.autocomplete({ text, cursor: text.length, token: text.slice(start), start })).suggestions
+  }
+
+  // The command itself: a row for each subcommand, beneath the engine's own.
+  const command = await at('/rin')
+  expect(command[0]).toEqual({ text: '/engine-row' })
+  expect(command[1]).toEqual({ text: '/rings help', label: '/rings help', description: 'List these commands' })
+  expect(command.find(r => r.text === '/rings mode')?.label).toBe('/rings mode tiles|minimal')
+  expect(command).toHaveLength(13)
+  // Too short, or another command: the engine's rows alone.
+  expect(await at('/r')).toEqual([{ text: '/engine-row' }])
+  expect(await at('/review')).toEqual([{ text: '/engine-row' }])
+  expect(await at('hello /ri')).toEqual([{ text: '/engine-row' }])
+
+  // After the command, the subcommands by prefix.
+  expect((await at('/rings s')).map(r => r.text)).toEqual(['/engine-row', 'settings', 'scope', 'show'])
+  expect((await at('/rings co')).slice(1)).toEqual([
+    { text: 'color', label: 'color <slot> <#hex|reset>', description: 'Override one color, or reset it to follow the theme' },
+  ])
+  // The values a subcommand takes, leaving out what is already typed in full.
+  expect((await at('/rings mode t')).slice(1)).toEqual([{ text: 'tiles', description: 'Tiles' }])
+  expect((await at('/rings mode tiles')).slice(1)).toEqual([])
+  expect((await at('/rings show ctx c')).slice(1).map(r => r.text)).toEqual(['cache'])
+  expect((await at('/rings theme o')).slice(1)).toEqual([{ text: 'ocean' }])
+  expect((await at('/rings default desktop o')).slice(1).map(r => r.text)).toEqual(['on', 'off'])
+  expect((await at('/rings color ok r')).slice(1)).toEqual([{ text: 'reset', description: 'Follow the theme again' }])
+  expect((await at('/rings reset x')).slice(1)).toEqual([])
+
+  // The descriptions follow the language.
+  await $.command.run(rings('lang zh'))
+  expect((await at('/rings l')).slice(1)).toEqual([{ text: 'lang', label: 'lang en|zh', description: '切换英文或中文' }])
 })

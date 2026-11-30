@@ -49,6 +49,17 @@ const DEFAULTS: RingSettings = {
   ctxBasis: 'compact',
 }
 const START_SURFACES: StartSurface[] = ['desktop', 'terminal']
+// The /rings subcommands, in the order help and the typeahead list them.
+const VERBS = ['help', 'settings', 'mode', 'lang', 'scope', 'ctx', 'show', 'hide', 'theme', 'color', 'default', 'reset'] as const
+type Verb = (typeof VERBS)[number]
+// How /rings help groups the subcommands; every subcommand sits in one group.
+type HelpGroup = 'basics' | 'look' | 'content' | 'start'
+const HELP_GROUPS: [HelpGroup, Verb[]][] = [
+  ['basics', ['help', 'settings', 'reset']],
+  ['look', ['mode', 'theme', 'color', 'lang']],
+  ['content', ['show', 'hide', 'scope', 'ctx']],
+  ['start', ['default']],
+]
 
 // Every word the mod shows, in each language it speaks.
 const TEXT = {
@@ -143,14 +154,32 @@ const TEXT = {
     defaultNow: (surface: string, on: boolean) => `${surface} ${on ? 'shown' : 'hidden'}`,
     defaultSet: (surface: string, on: boolean) =>
       `New ${surface} sessions start with the band ${on ? 'shown' : 'hidden'}. This session is unchanged; /rings toggles it.`,
-    help: (parts: string, themes: string, slots: string) =>
-      [
-        'Usage: /rings [settings | mode tiles|minimal | lang en|zh | scope all|session | ctx compact|model | show <parts> | hide <parts> | theme <name> | color <slot> <#hex|reset> | default desktop|terminal on|off | reset]',
-        `Parts: ${parts}, all`,
-        `Themes: ${themes}`,
-        `Color slots: ${slots}`,
-        'Run /rings alone to hide or show the band in this session.',
-      ].join('\n'),
+    // Each subcommand: what it takes, then what it does.
+    verbs: {
+      help: ['', 'List these commands'],
+      settings: ['', 'Open the settings pane'],
+      mode: ['tiles|minimal', 'Switch the layout'],
+      lang: ['en|zh', 'English or Chinese'],
+      scope: ['all|session', 'Whether today and month total every session or this one'],
+      ctx: ['compact|model', 'Measure ctx to auto-compact or against the model window'],
+      show: ['<parts>', 'Show parts, several at once, or all'],
+      hide: ['<parts>', 'Hide parts, several at once, or all'],
+      theme: ['<name>', 'Switch the color theme'],
+      color: ['<slot> <#hex|reset>', 'Override one color, or reset it to follow the theme'],
+      default: ['desktop|terminal on|off', 'Whether new sessions there start with the band shown'],
+      reset: ['', 'Back to the defaults, keeping the language'],
+    } as Record<Verb, [string, string]>,
+    langs: { en: 'English', zh: 'Chinese' },
+    onOff: { on: 'start shown', off: 'start hidden' },
+    allParts: 'Every part',
+    followTheme: 'Follow the theme again',
+    lists: { parts: 'Parts', themes: 'Themes', slots: 'Color slots' },
+    helpTitle: 'Commands',
+    toggle: 'Hide or show the band in this session',
+    helpGroups: { basics: 'Basics', look: 'Layout and look', content: 'What the band shows', start: 'New sessions' } as Record<
+      HelpGroup,
+      string
+    >,
   },
   zh: {
     parts: {
@@ -241,14 +270,28 @@ const TEXT = {
     defaultNow: (surface: string, on: boolean) => `${surface}${on ? '显示' : '隐藏'}`,
     defaultSet: (surface: string, on: boolean) =>
       `${surface}新会话默认${on ? '显示' : '隐藏'}面板。当前会话不变，可用 /rings 切换。`,
-    help: (parts: string, themes: string, slots: string) =>
-      [
-        '用法：/rings [settings | mode tiles|minimal | lang en|zh | scope all|session | ctx compact|model | show <组件> | hide <组件> | theme <名称> | color <槽> <#hex|reset> | default desktop|terminal on|off | reset]',
-        `组件：${parts}、all`,
-        `主题：${themes}`,
-        `颜色槽：${slots}`,
-        '单独运行 /rings 在当前会话隐藏或显示面板。',
-      ].join('\n'),
+    verbs: {
+      help: ['', '列出这些命令'],
+      settings: ['', '打开设置面板'],
+      mode: ['tiles|minimal', '切换布局'],
+      lang: ['en|zh', '切换英文或中文'],
+      scope: ['all|session', '今日和本月统计所有会话还是只统计本会话'],
+      ctx: ['compact|model', '上下文按距自动压缩还是按模型完整窗口计算'],
+      show: ['<组件>', '显示组件，可以一次写多个，或写 all'],
+      hide: ['<组件>', '隐藏组件，可以一次写多个，或写 all'],
+      theme: ['<名称>', '切换配色主题'],
+      color: ['<槽> <#hex|reset>', '覆盖某个颜色，写 reset 恢复跟随主题'],
+      default: ['desktop|terminal on|off', '该端的新会话是否默认显示面板'],
+      reset: ['', '恢复默认设置，语言保持不变'],
+    } as Record<Verb, [string, string]>,
+    langs: { en: '英文', zh: '中文' },
+    onOff: { on: '默认显示', off: '默认隐藏' },
+    allParts: '全部组件',
+    followTheme: '恢复跟随主题',
+    lists: { parts: '组件', themes: '主题', slots: '颜色槽' },
+    helpTitle: '命令',
+    toggle: '在当前会话隐藏或显示面板',
+    helpGroups: { basics: '基本', look: '布局与外观', content: '显示内容', start: '新会话' } as Record<HelpGroup, string>,
   },
 }
 type Words = (typeof TEXT)['en']
@@ -757,7 +800,76 @@ async function runCommand($: EngineInterface, args: string): Promise<string> {
     await change($, s => ({ ...DEFAULTS, lang: s.lang }))
     return w.resetDone
   }
-  return w.help(PART_IDS.join(', '), Object.keys(PRESETS).join(', '), SLOTS.join(', '))
+  return helpOf(w)
+}
+
+// Columns a monospace font gives the text: two for each wide (CJK) character.
+const widthOf = (text: string) =>
+  [...text].reduce((n, c) => n + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/.test(c) ? 2 : 1), 0)
+const padTo = (text: string, columns: number) => text + ' '.repeat(Math.max(0, columns - widthOf(text)))
+
+// Every subcommand by group, each with what it takes and what it does in two columns,
+// then the names the subcommands take.
+const helpOf = (w: Words) => {
+  const usage = (v: Verb) => ['/rings', v, w.verbs[v][0]].filter(Boolean).join(' ')
+  const left = Math.max(...VERBS.map(v => widthOf(usage(v)))) + 3
+  const lists: [string, string[]][] = [
+    [w.lists.parts, [...PART_IDS, 'all']],
+    [w.lists.themes, Object.keys(PRESETS)],
+    [w.lists.slots, SLOTS],
+  ]
+  const label = Math.max(...lists.map(([l]) => widthOf(l))) + 3
+  return [
+    w.helpTitle,
+    ...HELP_GROUPS.flatMap(([group, verbs]) => [
+      '',
+      w.helpGroups[group],
+      // Basics opens with /rings alone.
+      ...(group === 'basics' ? [`  ${padTo('/rings', left)}${w.toggle}`] : []),
+      ...verbs.map(v => `  ${padTo(usage(v), left)}${w.verbs[v][1]}`),
+    ]),
+    '',
+    ...lists.map(([l, names]) => `${padTo(l, label)}${names.join(' ')}`),
+  ].join('\n')
+}
+
+type Suggestion = { text: string; label?: string; description?: string }
+
+// Rows for the prompt box's typeahead while /rings is typed: the subcommands as the command
+// itself is typed or after it, then the values the subcommand at hand takes.
+function suggest(w: Words, text: string, start: number, token: string): Suggestion[] {
+  const t = token.toLowerCase()
+  const labelOf = (v: Verb) => [v, w.verbs[v][0]].filter(Boolean).join(' ')
+  const head = text.slice(0, start)
+  if (head.trim() === '') {
+    if (t.length < 3 || !'/rings'.startsWith(t)) return []
+    return VERBS.map(v => ({ text: `/rings ${v}`, label: `/rings ${labelOf(v)}`, description: w.verbs[v][1] }))
+  }
+  const typed = /^\s*\/rings\s+(.*)$/is.exec(head)
+  if (!typed) return []
+  const args = (typed[1] ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+  const [verb] = args
+  const at = args.length
+  let pairs: [string, string | undefined][] = []
+  if (at === 0) {
+    return VERBS.filter(v => v.startsWith(t) && v !== t).map(v => ({ text: v, label: labelOf(v), description: w.verbs[v][1] }))
+  }
+  if (at === 1 && verb === 'mode') pairs = Object.entries(w.modes)
+  else if (at === 1 && verb === 'lang') pairs = Object.entries(w.langs)
+  else if (at === 1 && verb === 'scope') pairs = Object.entries(w.scopes)
+  else if (at === 1 && verb === 'ctx') pairs = Object.entries(w.ctxBases)
+  else if (at === 1 && verb === 'theme') pairs = Object.keys(PRESETS).map(p => [p, undefined])
+  else if (verb === 'show' || verb === 'hide') {
+    const all: [string, string][] = [...PART_IDS.map((p): [string, string] => [p, w.parts[p]]), ['all', w.allParts]]
+    pairs = all.filter(([p]) => !args.includes(p))
+  }
+  else if (at === 1 && verb === 'color') pairs = SLOTS.map(x => [x, w.slots[x]])
+  else if (at === 2 && verb === 'color') pairs = [['reset', w.followTheme]]
+  else if (at === 1 && verb === 'default') pairs = START_SURFACES.map(x => [x, w.surfaces[x]])
+  else if (at === 2 && verb === 'default') pairs = Object.entries(w.onOff)
+  return pairs
+    .filter(([v]) => v.startsWith(t) && v !== t)
+    .map(([v, description]) => (description ? { text: v, description } : { text: v }))
 }
 
 export const register: Register = on => {
@@ -767,7 +879,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'rings',
       description: 'Hide or show the usage rings in this session; /rings settings to configure them',
-      argumentHint: '[settings | mode | lang | scope | ctx | show | hide | theme | color | default | reset]',
+      argumentHint: '[help | settings | mode | lang | scope | ctx | show | hide | theme | color | default | reset]',
     })
 
     const usage = await $.session.usage()
@@ -888,6 +1000,14 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'rings' }, async ($, e) => ({ text: await runCommand($, e.args) }))
+
+  // Lists the subcommands and what each takes as /rings is typed, beneath the engine's own rows.
+  // For the terminal: the desktop app's prompt box raised no prompt events for a mod when tried.
+  on('prompt.autocomplete', async ($, e, next) => {
+    const rows = suggest(TEXT[(await read($, settings)).lang], e.text, e.start, e.token)
+    if (rows.length === 0) return next(e)
+    return { suggestions: [...(await next(e)).suggestions, ...rows] }
+  })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const s = await read($, settings)

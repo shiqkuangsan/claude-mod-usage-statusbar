@@ -31,11 +31,12 @@ In the desktop app, point at a ring's colored arc and the arc lifts and glows. A
 
 ## Settings
 
-Run `/rings settings` to open a pane where you pick the layout, theme, language, totals scope and what ctx measures against, switch each part on or off (grouped as rings, ring details, spend and speed), choose where new sessions show the band, and set colors; its foot names the installed version (`dev` for a working copy). The same can be done from the prompt:
+Run `/rings settings` to open a pane where you pick the layout, theme, language, totals scope and what ctx measures against, switch each part on or off (grouped as rings, ring details, spend and speed), choose where new sessions show the band, and set colors; its foot names the installed version (`dev` for a working copy). The same can be done from the prompt. `/rings help` prints every command with what it does. In the terminal, typing `/rings` also lists each subcommand in the typeahead, then the values the one you pick takes; the desktop app's prompt box does not offer a mod's suggestions.
 
 | Command | Does |
 | --- | --- |
 | `/rings` | Hide or show the band in this session |
+| `/rings help` | List every command with what it does |
 | `/rings mode tiles` / `/rings mode minimal` | Switch the layout |
 | `/rings lang en` / `/rings lang zh` | English (default) or Chinese |
 | `/rings scope all` / `/rings scope session` | Whether today and month total every session (default) or this session alone |
